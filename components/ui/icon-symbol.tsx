@@ -18,6 +18,16 @@ const MAPPING = {
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',
+  'sun.max.fill': 'wb-sunny',
+  calendar: 'calendar-today',
+  magnifyingglass: 'search',
+  'heart.fill': 'favorite',
+  heart: 'favorite-border',
+  'cloud.fill': 'cloud',
+  'cloud.rain.fill': 'grain',
+  'cloud.snow.fill': 'ac-unit',
+  'cloud.bolt.rain.fill': 'thunderstorm',
+  'arrow.clockwise': 'refresh',
 } as IconMapping;
 
 /**
