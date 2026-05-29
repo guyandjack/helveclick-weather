@@ -17,8 +17,13 @@ export type CurrentWeather = {
 export type HourlyWeatherPoint = {
   time: string;
   temperatureC: number;
+  apparentTemperatureC: number | null;
+  cloudCoverPercent: number | null;
   precipitationProbabilityPercent: number | null;
+  precipitationMm: number | null;
+  uvIndex: number | null;
   windSpeedKmh: number | null;
+  windGustsKmh: number | null;
   weatherCode: number;
   weatherType: WeatherType;
 };
@@ -29,6 +34,7 @@ export type DailyWeatherPoint = {
   sunset: string | null;
   minTemperatureC: number;
   maxTemperatureC: number;
+  uvIndexMax: number | null;
   weatherCode: number;
   weatherType: WeatherType;
 };

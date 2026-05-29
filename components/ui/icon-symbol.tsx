@@ -18,7 +18,6 @@ const MAPPING = {
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',
-  'sun.max.fill': 'wb-sunny',
   calendar: 'calendar-today',
   magnifyingglass: 'search',
   'heart.fill': 'favorite',
@@ -28,6 +27,8 @@ const MAPPING = {
   'cloud.snow.fill': 'ac-unit',
   'cloud.bolt.rain.fill': 'thunderstorm',
   'arrow.clockwise': 'refresh',
+  wind: 'air',
+  'sun.max.fill': 'wb-sunny',
 } as IconMapping;
 
 /**

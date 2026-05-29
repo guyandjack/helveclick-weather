@@ -73,6 +73,12 @@ export async function getCachedForecast(localityId: string): Promise<Forecast | 
   return entry.forecast;
 }
 
+export function isForecastFresh(forecast: Forecast, ttlMs: number): boolean {
+  const fetchedAt = typeof forecast.fetchedAtMs === 'number' ? forecast.fetchedAtMs : 0;
+  if (!Number.isFinite(fetchedAt) || fetchedAt <= 0) return false;
+  return Date.now() - fetchedAt <= ttlMs;
+}
+
 export async function setCachedForecast(localityId: string, forecast: Forecast): Promise<void> {
   const raw = await AsyncStorage.getItem(Keys.forecastCache);
   const parsed = safeJsonParse<ForecastCache>(raw) ?? {};

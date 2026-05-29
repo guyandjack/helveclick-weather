@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { searchLocalities } from '@/services/geocoding.service';
 import type { Locality } from '@/types/locality';
 import { useWeather } from '@/store/weather-context';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { DynamicBackground } from '@/components/weather/dynamic-background';
+import { WeatherText } from '@/components/weather/weather-text';
+import { ThemedTextInput } from '@/components/ui/themed-text-input';
 
 type SearchState = 'idle' | 'loading' | 'error';
 
@@ -19,6 +22,8 @@ export default function SearchModal() {
   const [results, setResults] = useState<Locality[]>([]);
   const [state, setState] = useState<SearchState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [actionErrorMessage, setActionErrorMessage] = useState<string | null>(null);
+  const [selectingId, setSelectingId] = useState<string | null>(null);
 
   const requestIdRef = useRef(0);
 
@@ -55,36 +60,44 @@ export default function SearchModal() {
   const listData = normalizedQuery ? results : recents;
 
   return (
-    <ThemedView style={[styles.container, { paddingTop: 16 + insets.top }]}>
-      <ThemedText type="title">Recherche</ThemedText>
+    <ThemedView style={[styles.container, { paddingTop: 16 + insets.top, backgroundColor: 'transparent' }]}>
+      <DynamicBackground weatherType="cloudy" isDay={true} />
+      <WeatherText type="title">Recherche</WeatherText>
 
-      <TextInput
+      <ThemedTextInput
         value={query}
         onChangeText={setQuery}
         placeholder="Ville, localité…"
         autoCorrect={false}
         autoCapitalize="words"
-        style={styles.input}
+        variant="glass"
         returnKeyType="search"
       />
 
       <View style={styles.actionsRow}>
-        <Pressable
-          style={styles.secondaryButton}
+        <PrimaryButton
+          label="Utiliser ma localisation"
+          style={styles.primaryInline}
           onPress={async () => {
-            await loadCurrentLocation();
-            router.back();
-          }}>
-          <ThemedText style={styles.secondaryButtonText}>Utiliser ma localisation</ThemedText>
-        </Pressable>
+            setActionErrorMessage(null);
+            try {
+              await loadCurrentLocation();
+              router.back();
+            } catch (e) {
+              setActionErrorMessage(e instanceof Error ? e.message : 'Impossible d’utiliser la localisation.');
+            }
+          }}
+        />
 
         <Pressable style={styles.ghostButton} onPress={() => router.back()}>
-          <ThemedText style={styles.ghostButtonText}>Fermer</ThemedText>
+          <WeatherText style={styles.ghostButtonText}>Fermer</WeatherText>
         </Pressable>
       </View>
 
-      {state === 'loading' && <ThemedText style={styles.hint}>Recherche en cours…</ThemedText>}
-      {state === 'error' && <ThemedText style={styles.errorText}>{errorMessage ?? 'Erreur'}</ThemedText>}
+      {!!actionErrorMessage && <WeatherText style={styles.errorText}>{actionErrorMessage}</WeatherText>}
+
+      {state === 'loading' && <WeatherText style={styles.hint}>Recherche en cours…</WeatherText>}
+      {state === 'error' && <WeatherText style={styles.errorText}>{errorMessage ?? 'Erreur'}</WeatherText>}
 
       <FlatList
         data={listData}
@@ -93,30 +106,44 @@ export default function SearchModal() {
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           !normalizedQuery && recents.length > 0 ? (
-            <ThemedText type="subtitle" style={styles.sectionTitle}>
+            <WeatherText type="subtitle" style={styles.sectionTitle}>
               Récents
-            </ThemedText>
+            </WeatherText>
           ) : null
         }
         renderItem={({ item }) => {
           const subtitle = item.admin1 && item.country ? `${item.admin1} · ${item.country}` : item.country ?? item.admin1 ?? '';
+          const isSelecting = selectingId === item.id;
           return (
             <Pressable
-              style={styles.row}
+              disabled={state === 'loading' || isSelecting}
+              style={({ pressed }) => [
+                styles.row,
+                pressed ? styles.rowPressed : undefined,
+                isSelecting ? styles.rowSelecting : undefined,
+              ]}
               onPress={async () => {
-                await setActiveLocality(item);
-                router.back();
+                setActionErrorMessage(null);
+                setSelectingId(item.id);
+                try {
+                  await setActiveLocality(item);
+                  setSelectingId(null);
+                  router.back();
+                } catch (e) {
+                  setSelectingId(null);
+                  setActionErrorMessage(e instanceof Error ? e.message : 'Impossible de charger la météo.');
+                }
               }}>
-              <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
-              {!!subtitle && <ThemedText style={styles.rowSubtitle}>{subtitle}</ThemedText>}
+              <WeatherText type="defaultSemiBold">{item.name}</WeatherText>
+              {!!subtitle && <WeatherText tone="secondary" style={styles.rowSubtitle}>{subtitle}</WeatherText>}
             </Pressable>
           );
         }}
         ListEmptyComponent={
           normalizedQuery ? (
-            <ThemedText style={styles.hint}>Aucun résultat</ThemedText>
+            <WeatherText style={styles.hint}>Aucun résultat</WeatherText>
           ) : (
-            <ThemedText style={styles.hint}>Tape un nom de ville pour commencer</ThemedText>
+            <WeatherText style={styles.hint}>Tape un nom de ville pour commencer</WeatherText>
           )
         }
       />
@@ -130,28 +157,12 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
-  input: {
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
   actionsRow: {
     flexDirection: 'row',
     gap: 10,
   },
-  secondaryButton: {
+  primaryInline: {
     flex: 1,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-  },
-  secondaryButtonText: {
-    textAlign: 'center',
-    fontWeight: '600',
   },
   ghostButton: {
     paddingVertical: 12,
@@ -175,8 +186,16 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
+    borderColor: 'rgba(255,255,255,0.18)',
     gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+  },
+  rowPressed: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+  },
+  rowSelecting: {
+    borderColor: '#0a7ea4',
+    backgroundColor: 'rgba(10,126,164,0.14)',
   },
   rowSubtitle: {
     opacity: 0.7,
@@ -185,6 +204,6 @@ const styles = StyleSheet.create({
     opacity: 0.75,
   },
   errorText: {
-    color: '#C62828',
+    color: 'rgba(254,202,202,0.98)',
   },
 });

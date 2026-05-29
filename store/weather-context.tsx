@@ -2,12 +2,14 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 
 import * as Location from 'expo-location';
 
-import { getCurrentCoordinates, reverseGeocodeCityName } from '@/services/geolocation.service';
+import { getCurrentCoordinatesWithAltitude, reverseGeocodeCityName } from '@/services/geolocation.service';
+import { classifyLocalityType } from '@/services/locality.service';
 import {
   getCachedForecast,
   getFavorites as loadFavoritesFromStorage,
   getLastLocality as loadLastLocalityFromStorage,
   getRecents as loadRecentsFromStorage,
+  isForecastFresh,
   setCachedForecast,
   setFavorites as persistFavoritesToStorage,
   setLastLocality as persistLastLocalityToStorage,
@@ -26,6 +28,7 @@ type WeatherContextValue = {
   error: AppError | null;
   activeLocality: Locality | null;
   forecast: Forecast | null;
+  isForecastStale: boolean;
 
   favorites: Locality[];
   recents: Locality[];
@@ -50,6 +53,13 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
   const [recents, setRecents] = useState<Locality[]>([]);
 
   const [hydrated, setHydrated] = useState(false);
+  const [isForecastStale, setIsForecastStale] = useState(false);
+
+  const forecastTtlMs = 45 * 60 * 1000;
+
+  // Prevent race conditions when the user changes locality quickly or triggers refresh repeatedly.
+  // Only the latest request is allowed to update the store.
+  const requestIdRef = React.useRef(0);
 
   const isFavorite = useCallback(
     (localityId: string) => favorites.some((f) => f.id === localityId),
@@ -76,34 +86,45 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const loadForecastForLocality = useCallback(async (locality: Locality) => {
+  const loadForecastForLocality = useCallback(async (locality: Locality, options?: { force?: boolean }) => {
+    const requestId = ++requestIdRef.current;
     setStatus('loading');
     setError(null);
 
     const cached = await getCachedForecast(locality.id);
     if (cached) {
+      if (requestIdRef.current !== requestId) return;
       setActiveLocalityState(locality);
       setForecast(cached);
+      setIsForecastStale(!isForecastFresh(cached, forecastTtlMs));
       setStatus('ready');
     }
 
     try {
+      const force = options?.force === true;
+      if (!force && cached && isForecastFresh(cached, forecastTtlMs)) {
+        // Data is fresh enough; avoid hitting network aggressively on every navigation.
+        return;
+      }
       const nextForecast = await getForecastForCoordinates({
         latitude: locality.latitude,
         longitude: locality.longitude,
         timezone: locality.timezone,
       });
+      if (requestIdRef.current !== requestId) return;
       setActiveLocalityState(locality);
       setForecast(nextForecast);
+      setIsForecastStale(false);
       setStatus('ready');
       await setCachedForecast(locality.id, nextForecast);
     } catch (cause) {
+      if (requestIdRef.current !== requestId) return;
       const appError = cause instanceof AppError ? cause : new AppError('UNKNOWN', 'Erreur inconnue', cause);
       setError(appError);
       // If we have cached data, keep UI usable. Otherwise, go to error state.
       setStatus(cached ? 'ready' : 'error');
     }
-  }, []);
+  }, [forecastTtlMs]);
 
   const setActiveLocality = useCallback(
     async (locality: Locality) => {
@@ -116,14 +137,16 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!activeLocality) return;
-    await loadForecastForLocality(activeLocality);
+    // Force network refresh by invalidating stale state locally (TTL check happens in loader).
+    setIsForecastStale(true);
+    await loadForecastForLocality(activeLocality, { force: true });
   }, [activeLocality, loadForecastForLocality]);
 
   const loadCurrentLocation = useCallback(async () => {
     setStatus('loading');
     setError(null);
     try {
-      const coordinates = await getCurrentCoordinates();
+      const coordinates = await getCurrentCoordinatesWithAltitude();
       const cityName = await reverseGeocodeCityName(coordinates);
 
       const locality: Locality = {
@@ -131,8 +154,10 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
         name: cityName ?? 'Ma position',
         latitude: coordinates.latitude,
         longitude: coordinates.longitude,
+        elevationMeters: coordinates.altitudeMeters ?? undefined,
         source: 'gps',
       };
+      locality.type = classifyLocalityType(locality);
 
       addToRecents(locality);
       await persistLastLocalityToStorage(locality);
@@ -214,6 +239,7 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
       forecast,
       favorites,
       recents,
+      isForecastStale,
       isFavorite,
       toggleFavorite,
       removeFavorite,
@@ -229,6 +255,7 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
       forecast,
       favorites,
       recents,
+      isForecastStale,
       isFavorite,
       toggleFavorite,
       removeFavorite,

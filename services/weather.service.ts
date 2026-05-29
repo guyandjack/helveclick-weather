@@ -20,9 +20,13 @@ type OpenMeteoForecastResponse = {
   hourly?: {
     time: string[];
     temperature_2m: number[];
+    apparent_temperature?: number[];
+    cloud_cover?: number[];
+    precipitation?: number[];
     precipitation_probability?: number[];
     uv_index?: number[];
     wind_speed_10m?: number[];
+    wind_gusts_10m?: number[];
     weather_code: number[];
   };
   daily?: {
@@ -31,6 +35,7 @@ type OpenMeteoForecastResponse = {
     sunset?: string[];
     temperature_2m_min: number[];
     temperature_2m_max: number[];
+    uv_index_max?: number[];
     weather_code: number[];
   };
 };
@@ -72,11 +77,21 @@ export async function getForecastForCoordinates(params: {
   );
   url.searchParams.set(
     'hourly',
-    ['temperature_2m', 'precipitation_probability', 'uv_index', 'wind_speed_10m', 'weather_code'].join(',')
+    [
+      'temperature_2m',
+      'apparent_temperature',
+      'cloud_cover',
+      'precipitation',
+      'precipitation_probability',
+      'uv_index',
+      'wind_speed_10m',
+      'wind_gusts_10m',
+      'weather_code',
+    ].join(',')
   );
   url.searchParams.set(
     'daily',
-    ['temperature_2m_min', 'temperature_2m_max', 'sunrise', 'sunset', 'weather_code'].join(',')
+    ['temperature_2m_min', 'temperature_2m_max', 'sunrise', 'sunset', 'uv_index_max', 'weather_code'].join(',')
   );
 
   const data = await fetchJson<OpenMeteoForecastResponse>(url.toString());
@@ -117,8 +132,13 @@ export async function getForecastForCoordinates(params: {
       return {
         time,
         temperatureC: hourly.temperature_2m[index] ?? current.temperature_2m,
+        apparentTemperatureC: numberOrNull(hourly.apparent_temperature?.[index]),
+        cloudCoverPercent: numberOrNull(hourly.cloud_cover?.[index]),
+        precipitationMm: numberOrNull(hourly.precipitation?.[index]),
         precipitationProbabilityPercent: numberOrNull(hourly.precipitation_probability?.[index]),
+        uvIndex: numberOrNull(hourly.uv_index?.[index]),
         windSpeedKmh: numberOrNull(hourly.wind_speed_10m?.[index]),
+        windGustsKmh: numberOrNull(hourly.wind_gusts_10m?.[index]),
         weatherCode: code,
         weatherType: weatherTypeFromWmoCode(code),
       };
@@ -131,6 +151,7 @@ export async function getForecastForCoordinates(params: {
         sunset: daily.sunset?.[index] ?? null,
         minTemperatureC: daily.temperature_2m_min[index] ?? current.temperature_2m,
         maxTemperatureC: daily.temperature_2m_max[index] ?? current.temperature_2m,
+        uvIndexMax: numberOrNull(daily.uv_index_max?.[index]),
         weatherCode: code,
         weatherType: weatherTypeFromWmoCode(code),
       };

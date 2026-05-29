@@ -3,17 +3,22 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useWeather } from '@/store/weather-context';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { DynamicBackground } from '@/components/weather/dynamic-background';
+import { WeatherText } from '@/components/weather/weather-text';
 
 export default function FavoritesScreen() {
   const { favorites, removeFavorite, setActiveLocality } = useWeather();
   const insets = useSafeAreaInsets();
+  const [actionError, setActionError] = React.useState<string | null>(null);
 
   return (
-    <ThemedView style={[styles.container, { paddingTop: 16 + insets.top }]}>
-      <ThemedText type="title">Favoris</ThemedText>
+    <ThemedView style={[styles.container, { paddingTop: 16 + insets.top, backgroundColor: 'transparent' }]}>
+      <DynamicBackground weatherType="cloudy" isDay={true} />
+      <WeatherText type="title">Favoris</WeatherText>
+      {!!actionError && <WeatherText style={styles.errorText}>{actionError}</WeatherText>}
 
       <FlatList
         data={favorites}
@@ -24,24 +29,32 @@ export default function FavoritesScreen() {
             <Pressable
               style={styles.rowMain}
               onPress={async () => {
-                await setActiveLocality(item);
-                router.navigate('/');
+                setActionError(null);
+                try {
+                  await setActiveLocality(item);
+                  router.navigate('/');
+                } catch (e) {
+                  setActionError(e instanceof Error ? e.message : 'Impossible de charger la météo.');
+                }
               }}>
-              <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
-              <ThemedText style={styles.hint}>
+              <WeatherText type="defaultSemiBold">{item.name}</WeatherText>
+              <WeatherText tone="secondary" style={styles.hint}>
                 {item.admin1 ? `${item.admin1} · ` : ''}
                 {item.country ?? ''}
-              </ThemedText>
+              </WeatherText>
             </Pressable>
             <Pressable onPress={() => removeFavorite(item.id)} style={styles.deleteButton}>
-              <ThemedText style={styles.deleteText}>Supprimer</ThemedText>
+              <WeatherText style={styles.deleteText}>Supprimer</WeatherText>
             </Pressable>
           </View>
         )}
         ListEmptyComponent={
-          <ThemedText style={styles.hint}>
-            Aucun favori pour l’instant. Ajoute une ville depuis l’écran Aujourd’hui.
-          </ThemedText>
+          <View style={styles.empty}>
+            <WeatherText tone="secondary" style={styles.hint}>
+              Aucun favori pour l’instant. Ajoute une ville depuis l’écran Aujourd’hui.
+            </WeatherText>
+            <PrimaryButton label="Rechercher une ville" onPress={() => router.push('/modal')} />
+          </View>
         }
       />
     </ThemedView>
@@ -54,6 +67,9 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 14,
   },
+  errorText: {
+    color: '#C62828',
+  },
   list: {
     gap: 10,
     paddingBottom: 24,
@@ -63,9 +79,10 @@ const styles = StyleSheet.create({
     gap: 10,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.08)',
+    borderColor: 'rgba(255,255,255,0.18)',
     borderRadius: 12,
     padding: 12,
+    backgroundColor: 'rgba(255,255,255,0.10)',
   },
   rowMain: {
     flex: 1,
@@ -75,13 +92,17 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: 'rgba(198,40,40,0.12)',
+    backgroundColor: 'rgba(239,68,68,0.18)',
   },
   deleteText: {
-    color: '#C62828',
+    color: 'rgba(254,202,202,0.98)',
     fontWeight: '600',
   },
   hint: {
     opacity: 0.75,
+  },
+  empty: {
+    gap: 12,
+    marginTop: 6,
   },
 });
